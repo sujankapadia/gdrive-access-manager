@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# Prevent accidental commit of credentials/keys
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
