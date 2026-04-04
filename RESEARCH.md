@@ -129,6 +129,43 @@ gdrive-access-manager revoke \
 | Official support | **No** — "not an officially supported Google product" |
 | Maintenance guarantee | None — could be deprecated without notice |
 
+## Could `gws` Replace the google-docs-mcp Server?
+
+The google-docs-mcp MCP server provides 50 tools for reading, editing, and formatting Google Docs, Sheets, and Drive files. Since `gws` dynamically generates commands from Google's Discovery Service, it covers the same underlying APIs:
+
+```bash
+# Reading a doc
+gws docs documents get --documentId abc123
+
+# Editing a doc (raw batchUpdate)
+gws docs documents batchUpdate --documentId abc123 --body '{
+  "requests": [{"insertText": {"location": {"index": 1}, "text": "Hello"}}]
+}'
+```
+
+### Why You Might Want This
+
+The MCP server authenticates once at startup via `SERVICE_ACCOUNT_PATH`. To switch service accounts, the server must be restarted. With `gws` as a CLI, you can switch per-command:
+
+```bash
+GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE=./agent-a.json gws docs documents get --documentId abc123
+GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE=./agent-b.json gws docs documents get --documentId xyz789
+```
+
+No server restart, no session-level lock-in. This is a significant advantage for multi-agent workflows where different agents need different access scopes.
+
+### Why It's Harder
+
+The MCP server abstracts away the complexity of Google Docs API batch update requests. For example, inserting bold text with a link requires constructing a multi-step `batchUpdate` with `insertText`, `updateTextStyle`, and `updateParagraphStyle` requests, calculating byte offsets, and ordering operations correctly.
+
+With `gws`, the agent would need to construct these raw request bodies itself. The Docs API batch update format is verbose and error-prone — offset miscalculations silently corrupt documents.
+
+### Verdict
+
+`gws` is a viable alternative to the MCP server if per-request auth switching is more important than developer experience. For simple operations (read a doc, list files, manage permissions), `gws` works well. For complex document editing (formatting, tables, markdown conversion), the MCP server's abstractions are worth the auth inflexibility.
+
+A hybrid approach is also possible: use the MCP server for document editing and `gws` for Drive operations where per-request auth matters.
+
 ## Decision
 
 `gdrive-access-manager` is worth keeping because:
