@@ -2,18 +2,11 @@
 
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
-import { getAuthClient } from "./auth.js";
+import { getAuthClient, getDefaultKeyDir } from "./auth.js";
 import { createServiceAccount, deleteServiceAccount, listServiceAccounts } from "./iam.js";
 import { grantAccess, revokeAccess, listPermissions, getFileName, type DriveRole } from "./drive.js";
 import * as path from "node:path";
-import * as os from "node:os";
 import * as fs from "node:fs/promises";
-
-const DEFAULT_KEY_DIR = path.join(
-  process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"),
-  "gdrive-access-manager",
-  "keys"
-);
 
 function resolveEmail(argv: { email?: string; name?: string; project?: string }): string {
   if (argv.email) return argv.email;
@@ -26,6 +19,11 @@ function resolveEmail(argv: { email?: string; name?: string; project?: string })
 yargs(hideBin(process.argv))
   .scriptName("gdrive-access-manager")
   .usage("$0 <command> [options]")
+  .option("profile", {
+    type: "string",
+    default: "default",
+    describe: "Named profile for multi-account support (stores separate tokens/credentials)",
+  })
 
   // ── create ──────────────────────────────────────────────────────────
   .command(
@@ -64,11 +62,12 @@ yargs(hideBin(process.argv))
         })
         .option("key-dir", {
           type: "string",
-          default: DEFAULT_KEY_DIR,
+          defaultDescription: "~/.config/gdrive-access-manager/profiles/<profile>/keys",
           describe: "Directory to save the service account key",
         }),
     async (argv) => {
-      const auth = await getAuthClient();
+      const auth = await getAuthClient(argv.profile);
+      const keyDir = argv.keyDir ?? getDefaultKeyDir(argv.profile);
       const displayName = argv.displayName || argv.name;
 
       console.log(`Creating service account "${argv.name}"...`);
@@ -77,7 +76,7 @@ yargs(hideBin(process.argv))
         argv.project,
         argv.name,
         displayName,
-        argv.keyDir
+        keyDir
       );
       console.log(`  Email: ${sa.email}`);
       console.log(`  Key:   ${sa.keyFilePath}`);
@@ -142,11 +141,12 @@ yargs(hideBin(process.argv))
         })
         .option("key-dir", {
           type: "string",
-          default: DEFAULT_KEY_DIR,
+          defaultDescription: "~/.config/gdrive-access-manager/profiles/<profile>/keys",
           describe: "Directory where key files are stored",
         }),
     async (argv) => {
-      const auth = await getAuthClient();
+      const auth = await getAuthClient(argv.profile);
+      const keyDir = argv.keyDir ?? getDefaultKeyDir(argv.profile);
       const email = resolveEmail(argv);
 
       if (argv.folder && argv.folder.length > 0) {
@@ -173,7 +173,7 @@ yargs(hideBin(process.argv))
 
       if (argv.deleteKey) {
         const accountId = email.split("@")[0];
-        const keyPath = path.join(argv.keyDir, `${accountId}.json`);
+        const keyPath = path.join(keyDir, `${accountId}.json`);
         try {
           await fs.unlink(keyPath);
           console.log(`  Deleted key file: ${keyPath}`);
@@ -228,7 +228,7 @@ yargs(hideBin(process.argv))
           describe: "Permission role",
         }),
     async (argv) => {
-      const auth = await getAuthClient();
+      const auth = await getAuthClient(argv.profile);
       const email = resolveEmail(argv);
 
       for (const fileId of argv.folder) {
@@ -263,7 +263,7 @@ yargs(hideBin(process.argv))
           describe: "Drive folder/file ID (to list permissions)",
         }),
     async (argv) => {
-      const auth = await getAuthClient();
+      const auth = await getAuthClient(argv.profile);
 
       if (argv.project) {
         console.log(`Service accounts in ${argv.project}:\n`);

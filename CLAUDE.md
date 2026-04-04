@@ -21,7 +21,7 @@ No tests or linter are configured.
 Four source files in `src/`, all thin wrappers around Google APIs:
 
 - **index.ts** — CLI entry point using yargs. Defines four commands: `create`, `revoke`, `grant`, `list`. Orchestrates calls to auth, iam, and drive modules.
-- **auth.ts** — OAuth2 flow using `@google-cloud/local-auth`. Caches tokens at `~/.config/gdrive-access-manager/token.json`. Requires a `credentials.json` (OAuth client ID) in the same config dir or via `GOOGLE_CREDENTIALS_PATH`.
+- **auth.ts** — OAuth2 flow using `@google-cloud/local-auth`. Supports named profiles via `--profile` flag. All path resolution (tokens, credentials, keys) is centralized here. Exports `getAuthClient(profile)` and `getDefaultKeyDir(profile)`.
 - **iam.ts** — Wraps `google.iam("v1")` for service account CRUD and key management. Keys are saved with `0o600` permissions.
 - **drive.ts** — Wraps `google.drive("v3")` for permissions CRUD. All calls use `supportsAllDrives: true` to work with shared drives.
 
@@ -30,6 +30,6 @@ All modules take an `OAuth2Client` as the first parameter — auth is resolved o
 ## Key Design Decisions
 
 - ESM-only (`"type": "module"` in package.json, `"module": "Node16"` in tsconfig)
-- Service account keys stored in `~/.config/gdrive-access-manager/keys/` by default (XDG-compliant)
+- Multi-account support via `--profile` flag (default: "default"). Each profile stores its own `token.json`, `credentials.json`, and `keys/` under `~/.config/gdrive-access-manager/profiles/{name}/`. Auto-migrates legacy flat files into `profiles/default/` on first run.
 - Service account email is derived from `--name` + `--project` args (`{name}@{project}.iam.gserviceaccount.com`), or passed directly via `--email`
 - The `--folder` flag accepts multiple Drive file/folder IDs (array option)

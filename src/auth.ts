@@ -10,22 +10,42 @@ const SCOPES = [
   "https://www.googleapis.com/auth/drive", // Drive permission management
 ];
 
-const CONFIG_DIR = path.join(
+const BASE_CONFIG_DIR = path.join(
   process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"),
   "gdrive-access-manager"
 );
-const TOKEN_PATH = path.join(CONFIG_DIR, "token.json");
 
-function getCredentialsPath(): string {
+function validateProfileName(profile: string): void {
+  if (!/^[a-zA-Z0-9_-]+$/.test(profile)) {
+    throw new Error(
+      "Profile name must contain only alphanumeric characters, hyphens, and underscores"
+    );
+  }
+}
+
+function getProfileDir(profile: string): string {
+  validateProfileName(profile);
+  return path.join(BASE_CONFIG_DIR, "profiles", profile);
+}
+
+function getTokenPath(profile: string): string {
+  return path.join(getProfileDir(profile), "token.json");
+}
+
+function getCredentialsPath(profile: string): string {
   return (
     process.env.GOOGLE_CREDENTIALS_PATH ||
-    path.join(CONFIG_DIR, "credentials.json")
+    path.join(getProfileDir(profile), "credentials.json")
   );
 }
 
-async function loadSavedToken(): Promise<OAuth2Client | null> {
+export function getDefaultKeyDir(profile: string): string {
+  return path.join(getProfileDir(profile), "keys");
+}
+
+async function loadSavedToken(profile: string): Promise<OAuth2Client | null> {
   try {
-    const content = await fs.readFile(TOKEN_PATH, "utf8");
+    const content = await fs.readFile(getTokenPath(profile), "utf8");
     const credentials = JSON.parse(content);
     return google.auth.fromJSON(credentials) as OAuth2Client;
   } catch {
@@ -33,8 +53,8 @@ async function loadSavedToken(): Promise<OAuth2Client | null> {
   }
 }
 
-async function saveToken(client: OAuth2Client): Promise<void> {
-  const credentialsContent = await fs.readFile(getCredentialsPath(), "utf8");
+async function saveToken(client: OAuth2Client, profile: string): Promise<void> {
+  const credentialsContent = await fs.readFile(getCredentialsPath(profile), "utf8");
   const keys = JSON.parse(credentialsContent);
   const key = keys.installed || keys.web;
 
@@ -45,21 +65,22 @@ async function saveToken(client: OAuth2Client): Promise<void> {
     refresh_token: client.credentials.refresh_token,
   });
 
-  await fs.mkdir(CONFIG_DIR, { recursive: true, mode: 0o700 });
-  await fs.writeFile(TOKEN_PATH, payload, { mode: 0o600 });
+  const profileDir = getProfileDir(profile);
+  await fs.mkdir(profileDir, { recursive: true, mode: 0o700 });
+  await fs.writeFile(getTokenPath(profile), payload, { mode: 0o600 });
 }
 
-export async function getAuthClient(): Promise<OAuth2Client> {
-  const saved = await loadSavedToken();
+export async function getAuthClient(profile: string): Promise<OAuth2Client> {
+  const saved = await loadSavedToken(profile);
   if (saved) return saved;
 
   const client = await authenticate({
     scopes: SCOPES,
-    keyfilePath: getCredentialsPath(),
+    keyfilePath: getCredentialsPath(profile),
   });
 
   if (client.credentials) {
-    await saveToken(client);
+    await saveToken(client, profile);
   }
 
   return client;
