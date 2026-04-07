@@ -5,6 +5,25 @@ import * as path from "node:path";
 
 const iam = google.iam("v1");
 
+async function retryOn404<T>(fn: () => Promise<T>, maxAttempts = 5): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const status = (err as { status?: number; code?: number })?.status
+        ?? (err as { status?: number; code?: number })?.code;
+      if (status !== 404 || attempt === maxAttempts - 1) {
+        throw err;
+      }
+      lastError = err;
+      const delayMs = 1000 * Math.pow(2, attempt); // 1s, 2s, 4s, 8s
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
 export interface CreateServiceAccountResult {
   email: string;
   uniqueId: string;
@@ -33,14 +52,18 @@ export async function createServiceAccount(
   const email = saResponse.data.email!;
   const uniqueId = saResponse.data.uniqueId!;
 
-  // Create and download a key
-  const keyResponse = await iam.projects.serviceAccounts.keys.create({
-    auth,
-    name: `projects/${projectId}/serviceAccounts/${email}`,
-    requestBody: {
-      privateKeyType: "TYPE_GOOGLE_CREDENTIALS_FILE",
-    },
-  });
+  // Create and download a key. GCP IAM is eventually consistent: a freshly
+  // created service account may not be visible to subsequent API calls for a
+  // few seconds, causing keys.create to return 404. Retry with backoff.
+  const keyResponse = await retryOn404(() =>
+    iam.projects.serviceAccounts.keys.create({
+      auth,
+      name: `projects/${projectId}/serviceAccounts/${email}`,
+      requestBody: {
+        privateKeyType: "TYPE_GOOGLE_CREDENTIALS_FILE",
+      },
+    })
+  );
 
   // privateKeyData is base64-encoded JSON
   const keyData = Buffer.from(
