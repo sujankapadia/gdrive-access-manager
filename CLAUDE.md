@@ -20,10 +20,11 @@ No tests or linter are configured.
 
 Four source files in `src/`, all thin wrappers around Google APIs:
 
-- **index.ts** — CLI entry point using yargs. Defines four commands: `create`, `revoke`, `grant`, `list`. Orchestrates calls to auth, iam, and drive modules.
-- **auth.ts** — OAuth2 flow using `@google-cloud/local-auth`. Supports named profiles via `--profile` flag. All path resolution (tokens, credentials, keys) is centralized here. Exports `getAuthClient(profile)` and `getDefaultKeyDir(profile)`.
-- **iam.ts** — Wraps `google.iam("v1")` for service account CRUD and key management. Keys are saved with `0o600` permissions.
+- **index.ts** — CLI entry point using yargs. Defines top-level commands `create`, `revoke`, `grant`, `list`, plus the nested `profile` command with subcommands `create`, `list`, `delete`, `show`. Orchestrates calls to auth, iam, drive, and profile modules.
+- **auth.ts** — OAuth2 flow using `@google-cloud/local-auth`. Supports named profiles via `--profile` flag. All path resolution (tokens, credentials, keys) is centralized here. Exports `getAuthClient`, `getDefaultKeyDir`, `getProfileDir`, `getProfilesParentDir`, `getTokenPath`, `getCredentialsPath`, and `validateProfileName`.
+- **iam.ts** — Wraps `google.iam("v1")` for service account CRUD and key management. `keys.create` is wrapped in a `retryOn404` helper to handle GCP IAM eventual consistency. Keys are saved with `0o600` permissions.
 - **drive.ts** — Wraps `google.drive("v3")` for permissions CRUD. All calls use `supportsAllDrives: true` to work with shared drives.
+- **profile.ts** — Profile management operations (`createProfile`, `listProfiles`, `deleteProfile`, `showProfile`). Handles directory layout, credentials copying, and the safety check that prevents deleting a profile with orphaned service account keys.
 
 All modules take an `OAuth2Client` as the first parameter — auth is resolved once in each command handler and threaded through.
 

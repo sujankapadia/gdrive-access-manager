@@ -5,6 +5,7 @@ import { hideBin } from "yargs/helpers";
 import { getAuthClient, getDefaultKeyDir } from "./auth.js";
 import { createServiceAccount, deleteServiceAccount, listServiceAccounts } from "./iam.js";
 import { grantAccess, revokeAccess, listPermissions, getFileName, type DriveRole } from "./drive.js";
+import { createProfile, listProfiles, deleteProfile, showProfile } from "./profile.js";
 import * as path from "node:path";
 import * as fs from "node:fs/promises";
 
@@ -296,7 +297,96 @@ yargs(hideBin(process.argv))
     }
   )
 
-  .demandCommand(1, "Specify a command: create, revoke, grant, or list")
+  // ── profile ─────────────────────────────────────────────────────────
+  .command(
+    "profile",
+    "Manage authentication profiles",
+    (y) =>
+      y
+        .command(
+          "create <name>",
+          "Create a new profile and authenticate it",
+          (yy) =>
+            yy
+              .positional("name", {
+                type: "string",
+                demandOption: true,
+                describe: "Profile name (alphanumeric, hyphens, underscores)",
+              })
+              .option("credentials", {
+                type: "string",
+                demandOption: true,
+                describe: "Path to OAuth client credentials JSON file",
+              })
+              .option("force", {
+                type: "boolean",
+                default: false,
+                describe: "Overwrite an existing profile",
+              })
+              .option("authenticate", {
+                type: "boolean",
+                default: true,
+                describe: "Run the OAuth flow immediately after copying credentials",
+              }),
+          async (argv) => {
+            await createProfile(argv.name, argv.credentials, {
+              force: argv.force,
+              authenticate: argv.authenticate,
+            });
+          }
+        )
+        .command(
+          "list",
+          "List all profiles",
+          (yy) => yy,
+          async () => {
+            const profiles = await listProfiles();
+            if (profiles.length === 0) {
+              console.log("No profiles found.");
+              return;
+            }
+            for (const p of profiles) {
+              const auth = p.authenticated ? "authenticated" : "not authenticated";
+              console.log(`  ${p.name} — ${auth}, ${p.keyCount} key(s)`);
+            }
+          }
+        )
+        .command(
+          "delete <name>",
+          "Delete a profile and its local credentials/keys",
+          (yy) =>
+            yy
+              .positional("name", {
+                type: "string",
+                demandOption: true,
+                describe: "Profile name to delete",
+              })
+              .option("force", {
+                type: "boolean",
+                default: false,
+                describe: "Delete even if the profile contains service account keys",
+              }),
+          async (argv) => {
+            await deleteProfile(argv.name, { force: argv.force });
+          }
+        )
+        .command(
+          "show <name>",
+          "Show details about a profile",
+          (yy) =>
+            yy.positional("name", {
+              type: "string",
+              demandOption: true,
+              describe: "Profile name",
+            }),
+          async (argv) => {
+            await showProfile(argv.name);
+          }
+        )
+        .demandCommand(1, "Specify a profile subcommand: create, list, delete, or show")
+  )
+
+  .demandCommand(1, "Specify a command: create, revoke, grant, list, or profile")
   .strict()
   .help()
   .parse();

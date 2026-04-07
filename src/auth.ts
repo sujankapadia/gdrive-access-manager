@@ -15,7 +15,7 @@ const BASE_CONFIG_DIR = path.join(
   "gdrive-access-manager"
 );
 
-function validateProfileName(profile: string): void {
+export function validateProfileName(profile: string): void {
   if (!/^[a-zA-Z0-9_-]+$/.test(profile)) {
     throw new Error(
       "Profile name must contain only alphanumeric characters, hyphens, and underscores"
@@ -23,16 +23,20 @@ function validateProfileName(profile: string): void {
   }
 }
 
-function getProfileDir(profile: string): string {
+export function getProfilesParentDir(): string {
+  return path.join(BASE_CONFIG_DIR, "profiles");
+}
+
+export function getProfileDir(profile: string): string {
   validateProfileName(profile);
   return path.join(BASE_CONFIG_DIR, "profiles", profile);
 }
 
-function getTokenPath(profile: string): string {
+export function getTokenPath(profile: string): string {
   return path.join(getProfileDir(profile), "token.json");
 }
 
-function getCredentialsPath(profile: string): string {
+export function getCredentialsPath(profile: string): string {
   return (
     process.env.GOOGLE_CREDENTIALS_PATH ||
     path.join(getProfileDir(profile), "credentials.json")
